@@ -47,16 +47,35 @@ The system combines real-time pothole detection, GPS tracking, voice notificatio
 ```text
 AI-Road-Safety-System/
 │
-├── app.py
-├── gps_yolo_voice.py
-├── requirements.txt
+├── accident_zone/          # Accident-prone area analysis
 ├── model/
-│   └── best.pt
-├── .gitignore
-└── README.md
+│   └── best.pt             # Trained YOLOv8 model
+│
+├── app.py                  # Streamlit dashboard
+├── gps_yolo_voice.py       # Integrated AI, GPS and voice system
+├── camera_test.py          # Camera testing
+├── webcam_test.py          # Webcam testing
+├── voice_test.py           # Voice alert testing
+├── yolo_voice.py           # YOLO detection with voice alerts
+├── pothole_gps.py          # Pothole GPS logging
+├── distance_test.py        # Distance testing
+├── distance_warning.py     # Distance warning prototype
+├── merge_rdd.py            # Dataset preparation
+├── supabase_test.py        # Supabase connectivity testing
+├── requirements.txt        # Python dependencies
+├── .gitignore              # Git ignored files
+└── README.md               # Project documentation
 ```
 
-The dataset and local environment files are not included in the public repository.
+**Local development files not included in GitHub:**
+- `dataset/` – Training and validation dataset
+- `runs/` – Model training results
+- `images/` and `labels/` – Local image and annotation files
+- `test_videos/` – Testing videos
+- `Lenv/` – Local Python environment
+- `.env` – Private Supabase credentials
+- `pothole_locations.csv` – Local GPS detection records
+- `yolov8n.pt` – Base YOLOv8 model weights
 
 ## ⚙️ Installation and Setup
 
