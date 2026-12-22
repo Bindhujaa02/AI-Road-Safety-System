@@ -1,72 +1,135 @@
+
+import os
 import streamlit as st
 import pandas as pd
+from dotenv import load_dotenv
+from supabase import create_client
 
-st.set_page_config(page_title="AI Road Safety Dashboard", page_icon="🚦", layout="wide")
-
-st.title("🚦 AI-Powered Accident-Prone Area Detection")
-st.caption("Pothole detection, GPS monitoring and road safety analysis")
-
-st.info(
-    "Upload your pothole GPS CSV file to view detected locations. "
-    "GPS data is processed for this dashboard session."
+st.set_page_config(
+    page_title="AI Road Safety Dashboard",
+    page_icon="🚦",
+    layout="wide"
 )
 
-uploaded_file = st.file_uploader("Upload pothole_locations.csv", type=["csv"])
+st.title("🚦 AI-Powered Accident-Prone Area Detection")
+st.caption("Live pothole detection, GPS monitoring and road safety analysis")
 
-if uploaded_file:
-    df = pd.read_csv(uploaded_file)
-    df.columns = [c.strip().lower() for c in df.columns]
+# Connect to Supabase
+load_dotenv()
 
-    required = ["latitude", "longitude"]
-    if not all(c in df.columns for c in required):
-        st.error("CSV must contain Latitude and Longitude columns.")
-    else:
-        df["latitude"] = pd.to_numeric(df["latitude"], errors="coerce")
-        df["longitude"] = pd.to_numeric(df["longitude"], errors="coerce")
-        df = df.dropna(subset=required)
-        df = df[
-            df["latitude"].between(-90, 90)
-            & df["longitude"].between(-180, 180)
-        ]
+try:
+    supabase_url = st.secrets.get("SUPABASE_URL", os.getenv("SUPABASE_URL"))
+    supabase_key = st.secrets.get("SUPABASE_KEY", os.getenv("SUPABASE_KEY"))
 
-        if df.empty:
-            st.warning("No valid GPS records found.")
-        else:
-            a, b, c = st.columns(3)
-            a.metric("Total detections", len(df))
-            b.metric("Unique GPS locations", df[required].drop_duplicates().shape[0])
-            c.metric("Locations recorded", df["latitude"].nunique())
+    if not supabase_url or not supabase_key:
+        st.error("Supabase credentials are missing. Configure Streamlit secrets.")
+        st.stop()
 
-            st.subheader("Detected pothole locations")
-            st.map(df.rename(columns={"latitude": "lat", "longitude": "lon"}))
+    supabase = create_client(supabase_url, supabase_key)
 
-            df["latitude_cluster"] = df["latitude"].round(3)
-            df["longitude_cluster"] = df["longitude"].round(3)
+    response = (
+        supabase.table("pothole_detections")
+        .select("id, detected_at, latitude, longitude, source")
+        .order("detected_at", desc=True)
+        .execute()
+    )
 
-            clusters = (
-                df.groupby(["latitude_cluster", "longitude_cluster"])
-                .size()
-                .reset_index(name="detections")
-            )
+    df = pd.DataFrame(response.data)
 
-            def risk_level(count):
-                if count >= 5:
-                    return "HIGH"
-                if count >= 3:
-                    return "MEDIUM"
-                return "LOW"
+except Exception as e:
+    st.error(f"Could not load Supabase records: {e}")
+    st.stop()
 
-            clusters["risk_level"] = clusters["detections"].apply(risk_level)
+if df.empty:
+    st.info("No pothole detections have been recorded yet.")
+    st.stop()
 
-            st.subheader("Potential pothole hazard zones")
-            st.caption(
-                "Prototype classification based on grouped pothole detections, "
-                "not verified accident probability."
-            )
-            st.dataframe(clusters, use_container_width=True)
+# Prepare records
+df["latitude"] = pd.to_numeric(df["latitude"], errors="coerce")
+df["longitude"] = pd.to_numeric(df["longitude"], errors="coerce")
 
-            st.subheader("Detection records")
-            st.dataframe(df, use_container_width=True)
-else:
-    st.write("Upload your GPS detection CSV to view the map and risk analysis.")
-    st.write("The dashboard is ready for deployment.")
+df = df.dropna(subset=["latitude", "longitude"])
+df = df[
+    df["latitude"].between(-90, 90)
+    & df["longitude"].between(-180, 180)
+]
+
+if df.empty:
+    st.warning("No valid GPS records are available.")
+    st.stop()
+
+# Dashboard metrics
+a, b, c = st.columns(3)
+
+a.metric("Total pothole detections", len(df))
+b.metric(
+    "Unique GPS locations",
+    df[["latitude", "longitude"]].drop_duplicates().shape[0]
+)
+c.metric(
+    "Detection sources",
+    df["source"].nunique() if "source" in df.columns else 1
+)
+
+st.divider()
+
+# Approximate map locations to avoid exposing exact GPS coordinates
+st.subheader("🗺️ Pothole Detection Map")
+
+map_df = df.copy()
+map_df["latitude"] = map_df["latitude"].round(3)
+map_df["longitude"] = map_df["longitude"].round(3)
+
+st.caption("Map points are rounded to approximate locations.")
+st.map(
+    map_df.rename(columns={
+        "latitude": "lat",
+        "longitude": "lon"
+    })[["lat", "lon"]]
+)
+
+# Potential hazard zone grouping
+map_df["latitude_cluster"] = map_df["latitude"]
+map_df["longitude_cluster"] = map_df["longitude"]
+
+clusters = (
+    map_df.groupby(["latitude_cluster", "longitude_cluster"])
+    .size()
+    .reset_index(name="detections")
+)
+
+def risk_level(count):
+    if count >= 5:
+        return "HIGH"
+    elif count >= 3:
+        return "MEDIUM"
+    return "LOW"
+
+clusters["risk_level"] = clusters["detections"].apply(risk_level)
+
+st.subheader("⚠️ Potential Pothole Hazard Zones")
+st.caption(
+    "Prototype risk levels are based on grouped detection counts, "
+    "not verified accident probability."
+)
+
+st.dataframe(clusters, use_container_width=True)
+
+# Recent detection history
+st.subheader("📋 Recent Detection History")
+
+display_df = df.copy()
+
+if "detected_at" in display_df.columns:
+    display_df["detected_at"] = pd.to_datetime(
+        display_df["detected_at"], errors="coerce"
+    )
+
+display_df = display_df.drop(columns=["latitude", "longitude"])
+
+st.dataframe(display_df, use_container_width=True)
+
+if st.button("🔄 Refresh Dashboard"):
+    st.rerun()
+
+st.caption("Data source: Supabase cloud database")
