@@ -4,12 +4,14 @@ import streamlit as st
 import pandas as pd
 from dotenv import load_dotenv
 from supabase import create_client
+from streamlit_autorefresh import st_autorefresh
 
 st.set_page_config(
     page_title="AI Road Safety Dashboard",
     page_icon="🚦",
     layout="wide"
 )
+st_autorefresh(interval=10000, key="dashboard_refresh")
 
 st.title("🚦 AI-Powered Accident-Prone Area Detection")
 st.caption("Live pothole detection, GPS monitoring and road safety analysis")
